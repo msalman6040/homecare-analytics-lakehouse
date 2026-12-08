@@ -1,0 +1,65 @@
+version: 2
+
+models:
+  - name: dim_caregiver
+    description: Current caregiver attributes (one row per caregiver).
+    columns:
+      - name: caregiver_id
+        tests: [unique, not_null]
+
+  - name: dim_client
+    description: Clients with their weekly authorized hours.
+    columns:
+      - name: client_id
+        tests: [unique, not_null]
+
+  - name: fct_visits
+    description: >
+      One row per scheduled visit with EVV compliance, lateness, geofence
+      distance, billable minutes and labor cost at the caregiver's pay rate in
+      effect on the visit date.
+    columns:
+      - name: visit_id
+        tests: [unique, not_null]
+      - name: caregiver_id
+        tests:
+          - relationships: {to: ref('dim_caregiver'), field: caregiver_id}
+      - name: caregiver_rate_at_visit
+        description: Point-in-time pay rate from slv_caregiver_history.
+        tests: [not_null]
+      - name: evv_exception
+        tests:
+          - accepted_values:
+              values: ['ok', 'manual_entry', 'missing_clock_out', 'outside_geofence']
+    tests:
+      - expression_is_true:
+          expression: "billable_minutes <= scheduled_minutes"
+      - expression_is_true:
+          expression: "billable_minutes = 0 or is_evv_compliant = 1"
+
+  - name: fct_evv_compliance_daily
+    description: EVV compliance by caregiver and day; drives the coaching worklist.
+    tests:
+      - unique_combination:
+          combination_of_columns: ['service_date', 'caregiver_id']
+      - expression_is_true:
+          expression: "evv_compliance_rate is null or (evv_compliance_rate >= 0 and evv_compliance_rate <= 1)"
+
+  - name: agg_client_weekly_hours
+    description: Delivered vs authorized hours per client per week.
+    tests:
+      - unique_combination:
+          combination_of_columns: ['client_id', 'week_start']
+
+exposures:
+  - name: evv_coaching_dashboard
+    type: dashboard
+    maturity: medium
+    description: >
+      Coordinator dashboard listing aides with the most EVV exceptions so the
+      office can coach them before visits are held back from billing.
+    depends_on:
+      - ref('fct_evv_compliance_daily')
+      - ref('dim_caregiver')
+    owner:
+      name: Muhammad Salman

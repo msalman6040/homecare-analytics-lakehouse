@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: slv_visits
+    description: One deduplicated row per visit. Incremental (delete+insert on visit_id).
+    columns:
+      - name: visit_id
+        tests: [unique, not_null]
+      - name: client_id
+        tests:
+          - not_null
+          - relationships: {to: ref('slv_clients'), field: client_id}
+      - name: caregiver_id
+        tests: [not_null]
+      - name: visit_status
+        tests:
+          - accepted_values: {values: ['completed', 'missed', 'cancelled']}
+      - name: clock_method
+        tests:
+          - accepted_values: {values: ['app_gps', 'phone_ivr', 'manual']}
+    tests:
+      - expression_is_true:
+          expression: "clock_out is null or clock_out > clock_in"
+      - expression_is_true:
+          expression: "scheduled_end > scheduled_start"
+
+  - name: slv_clients
+    columns:
+      - name: client_id
+        tests: [unique, not_null]
+
+  - name: slv_authorizations
+    columns:
+      - name: authorization_id
+        tests: [unique, not_null]
+
+  - name: slv_caregiver_history
+    description: SCD2 caregiver history; valid_from/valid_to are business dates, valid_to null = current.
+    columns:
+      - name: caregiver_version_key
+        tests: [unique, not_null]
+    tests:
+      - expression_is_true:
+          expression: "valid_to is null or valid_to > valid_from"

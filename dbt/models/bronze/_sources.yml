@@ -1,0 +1,24 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Nightly CSV extracts from the scheduling / EVV system, loaded as text by scripts/ingest.py.
+    schema: raw
+    loaded_at_field: "cast(_loaded_at as timestamp)"
+    freshness:
+      warn_after: {count: 26, period: hour}
+      error_after: {count: 50, period: hour}
+    tables:
+      - name: caregivers
+        columns:
+          - name: caregiver_id
+            tests: [not_null]
+      - name: clients
+        columns:
+          - name: client_id
+            tests: [not_null]
+      - name: authorizations
+      - name: visits
+        columns:
+          - name: visit_id
+            tests: [not_null]

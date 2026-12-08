@@ -1,0 +1,29 @@
+name: homecare_analytics
+version: "1.0.0"
+config-version: 2
+profile: homecare_analytics
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Visits clocked in farther than this from the client's home are flagged.
+  geofence_radius_m: 250
+  # A clock-in more than this many minutes after the scheduled start is "late".
+  late_threshold_min: 15
+
+models:
+  homecare_analytics:
+    bronze:
+      +schema: bronze
+      +materialized: view
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table

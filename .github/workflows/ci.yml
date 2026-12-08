@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Unit and pipeline tests (offline harness)
+        run: pytest -q
+
+      - name: Load 14 days into DuckDB
+        run: |
+          python scripts/generate_data.py --date 2026-11-30 --days 14 --out data/landing
+          for i in $(seq 0 13); do
+            d=$(date -d "2026-11-30 +$i day" +%F)
+            python scripts/ingest.py --date "$d" --landing data/landing --db warehouse.duckdb
+          done
+
+      - name: dbt build (models + tests) on DuckDB
+        working-directory: dbt
+        env:
+          WAREHOUSE_PATH: ${{ github.workspace }}/warehouse.duckdb
+        run: dbt build --profiles-dir .
+
+      - name: Incremental rerun is a no-op on counts
+        working-directory: dbt
+        env:
+          WAREHOUSE_PATH: ${{ github.workspace }}/warehouse.duckdb
+        run: dbt build --profiles-dir . --select slv_visits+
+
+      - name: Coaching worklist
+        run: python scripts/report.py --db warehouse.duckdb --date 2026-12-13
